@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local AI Group Chat</title>
+  <style>
+    :root {
+      --bg: #0d0f14;
+      --panel: #141821;
+      --panel-2: #1b202c;
+      --border: #262d3d;
+      --text: #e6e9ef;
+      --muted: #8b95a7;
+      --accent: #5b8cff;
+      --danger: #e05260;
+      --ok: #38c172;
+      --radius: 10px;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    body {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      max-width: 1100px;
+      margin: 0 auto;
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+    }
+
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .brand h1 { font-size: 15px; font-weight: 600; letter-spacing: 0.2px; }
+    .status { font-size: 12px; color: var(--muted); }
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--danger); }
+
+    .model-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    select, input[type="text"], input[type="number"], textarea, button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+
+    select:focus, input:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 500;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    button:hover:not(:disabled) { border-color: var(--accent); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+
+    .progress-wrap {
+      width: 100%;
+      height: 4px;
+      background: var(--panel-2);
+      border-radius: 99px;
+      overflow: hidden;
+      display: none;
+    }
+    .progress-wrap.active { display: block; }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.2s ease;
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      min-height: 0;
+    }
+
+    aside {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .persona-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .persona-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .persona-head input[type="color"] {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .persona-head input[type="text"] {
+      flex: 1;
+      padding: 4px 7px;
+      font-weight: 600;
+      min-width: 0;
+    }
+
+    .persona-card textarea {
+      width: 100%;
+      resize: vertical;
+      min-height: 48px;
+      font-size: 12px;
+      color: var(--muted);
+      padding: 6px;
+    }
+
+    .persona-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .chat-wrap {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .msg {
+      max-width: 82%;
+      padding: 10px 13px;
+      border-radius: var(--radius);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      line-height: 1.45;
+      font-size: 14px;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+
+    .msg.user {
+      align-self: flex-end;
+      background: #1d2b4a;
+      border-color: #2f4a85;
+    }
+
+    .msg-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    footer {
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .controls-row label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .controls-row input[type="number"] {
+      width: 64px;
+      padding: 4px 6px;
+    }
+
+    .composer {
+      display: flex;
+      gap: 8px;
+    }
+
+    #userInput {
+      flex: 1;
+      resize: none;
+      min-height: 42px;
+      max-height: 120px;
+    }
+
+    @media (max-width: 780px) {
+      main { grid-template-columns: 1fr; }
+      aside {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        max-height: 220px;
+      }
+      .msg { max-width: 94%; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <h1>Local AI Group Chat</h1>
+      <div id="status" class="status">Select a model and click Load Model.</div>
+    </div>
+
+    <div class="model-bar">
+      <select id="modelSelect" title="Model preset">
+        <option value="Llama-3.2-1B-Instruct-q4f16_1-MLC">Llama 3.2 1B (Fast / Mobile-friendly)</option>
+        <option value="Llama-3.2-3B-Instruct-q4f16_1-MLC">Llama 3.2 3B (Smarter)</option>
+        <option value="gemma-2-2b-it-q4f16_1-MLC">Gemma 2 2B IT</option>
+        <option value="custom">Custom Model ID…</option>
+      </select>
+      <input id="customModelId" type="text" placeholder="e.g. Phi-4-mini-instruct-q4f16_1-MLC" style="display:none; width:220px;" />
+      <button id="loadBtn" class="primary">Load Model</button>
+      <button id="clearBtn">Clear Chat</button>
+    </div>
+
+    <div id="progressWrap" class="progress-wrap">
+      <div id="progressBar" class="progress-bar"></div>
+    </div>
+  </header>
+
+  <main>
+    <aside>
+      <div class="section-title">
+        <span>AI Personas</span>
+        <button id="addPersonaBtn" style="padding:3px 7px; font-size:11px;">+ Add</button>
+      </div>
+      <div id="personaList" style="display:flex; flex-direction:column; gap:8px;"></div>
+    </aside>
+
+    <div class="chat-wrap">
+      <div id="messages"></div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="controls-row">
+      <label>
+        Replies per turn:
+        <input id="turnsInput" type="number" min="1" max="6" value="2" />
+      </label>
+      <label>
+        Max tokens/reply:
+        <input id="maxTokensInput" type="number" min="40" max="512" step="10" value="140" />
+      </label>
+      <label>
+        Context window (msgs):
+        <input id="contextInput" type="number" min="4" max="30" value="12" />
+      </label>
+    </div>
+
+    <div class="composer">
+      <textarea id="userInput" placeholder="Message the group… (Enter to send, Shift+Enter for newline)"></textarea>
+      <button id="sendBtn" class="primary" disabled>Send</button>
+      <button id="stopBtn" class="danger" disabled>Stop</button>
+    </div>
+  </footer>
+
+  <script type="module">
+    import { CreateMLCEngine } from "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.85/+esm";
+
+    // --- State ---
+    let engine = null;
+    let isGenerating = false;
+    let abortRequested = false;
+    let history = []; // { role: 'user' | 'assistant', name: string, color: string, content: string }
+
+    let personas = [
+      {
+        id: crypto.randomUUID(),
+        name: "Analyst",
+        color: "#5b8cff",
+        enabled: true,
+        prompt: "You are Analyst, a sharp, logical thinker. Break problems down concisely and point out trade-offs in 1-3 short sentences."
+      },
+      {
+        id: crypto.randomUUID(),
+        name: "Critic",
+        color: "#f59e0b",
+        enabled: true,
+        prompt: "You are Critic, a skeptical devil's advocate. Challenge weak assumptions and spot risks concisely in 1-3 short sentences."
+      },
+      {
+        id: crypto.randomUUID(),
+        name: "Builder",
+        color: "#38c172",
+        enabled: true,
+        prompt: "You are Builder, a pragmatic engineer. Turn ideas into concrete next steps concisely in 1-3 short sentences."
+      }
+    ];
+
+    // --- Elements ---
+    const statusEl = document.getElementById("status");
+    const modelSelect = document.getElementById("modelSelect");
+    const customModelId = document.getElementById("customModelId");
+    const loadBtn = document.getElementById("loadBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const progressWrap = document.getElementById("progressWrap");
+    const progressBar = document.getElementById("progressBar");
+    const personaList = document.getElementById("personaList");
+    const addPersonaBtn = document.getElementById("addPersonaBtn");
+    const messagesEl = document.getElementById("messages");
+    const userInput = document.getElementById("userInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const turnsInput = document.getElementById("turnsInput");
+    const maxTokensInput = document.getElementById("maxTokensInput");
+    const contextInput = document.getElementById("contextInput");
+
+    // --- UI Helpers ---
+    function setStatus(text, type = "") {
+      statusEl.textContent = text;
+      statusEl.className = "status " + type;
+    }
+
+    function renderPersonas() {
+      personaList.innerHTML = "";
+      personas.forEach((p, idx) => {
+        const card = document.createElement("div");
+        card.className = "persona-card";
+
+        card.innerHTML = `
+          <div class="persona-head">
+            <input type="color" value="${p.color}" aria-label="Color" />
+            <input type="text" value="${p.name.replace(/"/g, "&quot;")}" aria-label="Name" />
+          </div>
+          <textarea aria-label="System prompt">${p.prompt}</textarea>
+          <div class="persona-toggle">
+            <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+              <input type="checkbox" ${p.enabled ? "checked" : ""} /> Active
+            </label>
+            <button style="padding:2px 6px;font-size:11px;" data-remove="${idx}">Remove</button>
+          </div>
+        `;
+
+        const [colorInput, nameInput] = card.querySelectorAll(".persona-head input");
+        const promptInput = card.querySelector("textarea");
+        const enabledInput = card.querySelector('input[type="checkbox"]');
+        const removeBtn = card.querySelector("[data-remove]");
+
+        colorInput.addEventListener("input", () => (p.color = colorInput.value));
+        nameInput.addEventListener("input", () => (p.name = nameInput.value.trim() || "Bot"));
+        promptInput.addEventListener("input", () => (p.prompt = promptInput.value));
+        enabledInput.addEventListener("change", () => (p.enabled = enabledInput.checked));
+        removeBtn.addEventListener("click", () => {
+          personas.splice(idx, 1);
+          renderPersonas();
+        });
+
+        personaList.appendChild(card);
+      });
+    }
+
+    function appendMessageEl(name, color, isUser = false, initialText = "") {
+      const wrap = document.createElement("div");
+      wrap.className = "msg" + (isUser ? " user" : "");
+
+      const meta = document.createElement("div");
+      meta.className = "msg-meta";
+      meta.innerHTML = `<span class="dot" style="background:${color}"></span><span>${name}</span>`;
+
+      const body = document.createElement("div");
+      body.textContent = initialText;
+
+      wrap.appendChild(meta);
+      wrap.appendChild(body);
+      messagesEl.appendChild(wrap);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return body;
+    }
+
+    // --- Model Loading ---
+    modelSelect.addEventListener("change", () => {
+      customModelId.style.display = modelSelect.value === "custom" ? "inline-block" : "none";
+    });
+
+    loadBtn.addEventListener("click", async () => {
+      if (!navigator.gpu) {
+        setStatus("WebGPU is not supported in this browser or context (use HTTPS/localhost).", "err");
+        return;
+      }
+
+      const modelId = modelSelect.value === "custom"
+        ? customModelId.value.trim()
+        : modelSelect.value;
+
+      if (!modelId) {
+        setStatus("Enter a valid WebLLM model ID.", "err");
+        return;
+      }
+
+      loadBtn.disabled = true;
+      sendBtn.disabled = true;
+      progressWrap.classList.add("active");
+      progressBar.style.width = "0%";
+      setStatus(`Loading ${modelId}…`);
+
+      try {
+        if (engine && typeof engine.unload === "function") {
+          await engine.unload();
+        }
+        engine = await CreateMLCEngine(modelId, {
+          initProgressCallback: (report) => {
+            const pct = Math.round((report.progress || 0) * 100);
+            progressBar.style.width = `${pct}%`;
+            setStatus(report.text || `Loading… ${pct}%`);
+          }
+        });
+        progressWrap.classList.remove("active");
+        setStatus(`Ready: ${modelId}`, "ok");
+        sendBtn.disabled = false;
+      } catch (err) {
+        progressWrap.classList.remove("active");
+        setStatus(`Load failed: ${err.message || err}`, "err");
+      } finally {
+        loadBtn.disabled = false;
+      }
+    });
+
+    // --- Group Chat Orchestration ---
+    function buildPromptForPersona(persona) {
+      const limit = Math.max(4, Math.min(30, parseInt(contextInput.value, 10) || 12));
+      const recent = history.slice(-limit);
+      const transcript = recent
+        .map((m) => `[${m.name}]: ${m.content}`)
+        .join("\n");
+
+      return [
+        {
+          role: "system",
+          content:
+            `${persona.prompt}\n` +
+            `You are in a group chat with a User and other AI personas. ` +
+            `Reply ONLY as ${persona.name}. Do NOT prefix your message with "[${persona.name}]:". ` +
+            `Keep your response concise and directly relevant to the conversation.`
+        },
+        {
+          role: "user",
+          content: `Conversation so far:\n${transcript}\n\nNow write ${persona.name}'s next reply:`
+        }
+      ];
+    }
+
+    async function runGroupTurn() {
+      const active = personas.filter((p) => p.enabled);
+      if (active.length === 0) {
+        setStatus("Enable at least one persona.", "err");
+        return;
+      }
+
+      const numReplies = Math.max(1, Math.min(6, parseInt(turnsInput.value, 10) || 2));
+      const maxTokens = Math.max(40, Math.min(512, parseInt(maxTokensInput.value, 10) || 140));
+
+      isGenerating = true;
+      abortRequested = false;
+      sendBtn.disabled = true;
+      stopBtn.disabled = false;
+
+      try {
+        for (let i = 0; i < numReplies; i++) {
+          if (abortRequested) break;
+          const persona = active[i % active.length];
+          setStatus(`${persona.name} is typing…`);
+
+          const bodyEl = appendMessageEl(persona.name, persona.color, false, "");
+          let fullReply = "";
+
+          const chunks = await engine.chat.completions.create({
+            messages: buildPromptForPersona(persona),
+            stream: true,
+            temperature: 0.7,
+            max_tokens: maxTokens
+          });
+
+          for await (const chunk of chunks) {
+            if (abortRequested) {
+              if (typeof engine.interruptGenerate === "function") {
+                engine.interruptGenerate();
+              }
+              break;
+            }
+            const delta = chunk.choices?.[0]?.delta?.content || "";
+            if (delta) {
+              fullReply += delta;
+              bodyEl.textContent = fullReply;
+              messagesEl.scrollTop = messagesEl.scrollHeight;
+            }
+          }
+
+          const cleaned = fullReply
+            .replace(new RegExp(`^\\[?${persona.name}\\]?:\\s*`, "i"), "")
+            .trim();
+
+          bodyEl.textContent = cleaned || "(stopped)";
+          if (cleaned) {
+            history.push({
+              role: "assistant",
+              name: persona.name,
+              color: persona.color,
+              content: cleaned
+            });
+          }
+        }
+        setStatus(abortRequested ? "Stopped." : "Ready.", abortRequested ? "" : "ok");
+      } catch (err) {
+        setStatus(`Generation error: ${err.message || err}`, "err");
+      } finally {
+        isGenerating = false;
+        abortRequested = false;
+        sendBtn.disabled = !engine;
+        stopBtn.disabled = true;
+      }
+    }
+
+    async function handleSend() {
+      const text = userInput.value.trim();
+      if (!text || !engine || isGenerating) return;
+
+      userInput.value = "";
+      history.push({ role: "user", name: "You", color: "#94a3b8", content: text });
+      appendMessageEl("You", "#94a3b8", true, text);
+
+      await runGroupTurn();
+    }
+
+    // --- Event Listeners ---
+    sendBtn.addEventListener("click", handleSend);
+    stopBtn.addEventListener("click", () => {
+      abortRequested = true;
+      if (engine && typeof engine.interruptGenerate === "function") {
+        engine.interruptGenerate();
+      }
+    });
+
+    userInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        handleSend();
+      }
+    });
+
+    addPersonaBtn.addEventListener("click", () => {
+      personas.push({
+        id: crypto.randomUUID(),
+        name: `Bot ${personas.length + 1}`,
+        color: "#a855f7",
+        enabled: true,
+        prompt: "You are a helpful, concise group chat participant. Answer in 1-3 short sentences."
+      });
+      renderPersonas();
+    });
+
+    clearBtn.addEventListener("click", () => {
+      history = [];
+      messagesEl.innerHTML = "";
+    });
+
+    renderPersonas();
+  </script>
+</body>
+</html>
